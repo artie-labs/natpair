@@ -89,6 +89,9 @@ is up.
   connections, such as its probe connections, that its copy holds the
   owner's 16 oldest established connections, and that it holds at least 95%
   as many connections as the owner tracks, or all but 100 in a small table.
+  A ready standby stops being ready only when two rounds in a row find its
+  copy short of that count, because one short round is usually a burst of
+  new connections whose copies hadn't arrived yet.
   The oldest connections are a sample, and a copy that lost part of the
   table usually still holds them, so the count catches what the sample
   misses. A copy missing an oldest connection for 70 s, or short of the

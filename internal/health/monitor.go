@@ -78,6 +78,16 @@ const (
 	// connections only when its burst overflows the standby's buffers, which
 	// takes tens of thousands of them, so the slack never hides that.
 	copiedSlack = 100
+	// shortRoundsForNotReady is how many measured rounds in a row a standby's
+	// copy must fall short of copiedPercent before a ready standby stops being
+	// ready. One short round is usually a burst of new connections that the
+	// owner counted before their copies arrived: on AWS, a usw2 standby read
+	// 673 copies against the owner's 1,168, then caught up by the next round,
+	// about once every 6 minutes. A copy that lost part of a burst stays
+	// short until a full copy arrives, so it still stops being ready a round
+	// later. An emptied copy, such as after conntrackd restarted, doesn't
+	// wait for this: noteCopies drops readiness in that round.
+	shortRoundsForNotReady = 2
 	// copyWindow is how long after conntrackd last added a copy of one of
 	// the peer's connections this NAT still counts as being copied to. Each
 	// of the peer's health rounds opens a probe connection, at least one
@@ -184,7 +194,8 @@ type Report struct {
 	// added a copy within copyWindow, it holds all of the peer's oldest
 	// connections, and, while standing by, at least copiedPercent of the
 	// peer's TrackedConnections or all but copiedSlack of them. It stays
-	// recent for replicationRounds.
+	// recent for replicationRounds, unless shortRoundsForNotReady measured
+	// rounds in a row find the copy short.
 	Ready bool `json:"ready"`
 	// ProvenWhilePeerFailing means this round proved this NAT's path while the
 	// peer was failing its own checks. That shows the peer's failure is its
@@ -341,12 +352,13 @@ type Monitor struct {
 	flows           []timedFlow
 	lastReplication time.Duration
 	replicated      bool
-	// shortSince is when this NAT's copy started holding too few of the
-	// peer's connections, if shortRun.
-	shortSince time.Duration
-	shortRun   bool
-	lastResync time.Duration
-	resynced   bool
+	// shortRounds counts the measured rounds in a row that found this NAT's
+	// copy holding too few of the peer's connections. shortSince is when the
+	// first of them ran, if shortRounds is more than 0.
+	shortSince  time.Duration
+	shortRounds int
+	lastResync  time.Duration
+	resynced    bool
 	// copiesAdded is conntrackd's latest count of copies it added, read at
 	// addedReadAt, if addedRead. addedAt is when that count last changed, if
 	// addedMoved.
@@ -585,24 +597,24 @@ func (m *Monitor) Round(ctx context.Context) Report {
 		shortfall := !serving && !peer.TrackedUnknown && !covers
 		enough := serving || (!peer.TrackedUnknown && covers)
 		complete := oldestCopied == len(peer.Oldest) && enough
-		// A copy measured short isn't ready, even within
-		// replicationRounds of the last good one, such as just after this
-		// NAT's conntrackd restarted empty. An unknown count only fails this
-		// round's check. What passes found about the peer's oldest
-		// connections still counts: a copy that lost part of a burst keeps
-		// the entries it got, and noteCopies forgets them when the copy is
-		// emptied.
-		if shortfall {
-			m.replicated = false
-		}
 		// Only measured rounds start or end the time a copy has been short.
 		switch {
 		case shortfall:
-			if !m.shortRun {
-				m.shortSince, m.shortRun = now, true
+			if m.shortRounds == 0 {
+				m.shortSince = now
 			}
+			m.shortRounds++
 		case enough:
-			m.shortRun = false
+			m.shortRounds = 0
+		}
+		// A copy measured short in shortRoundsForNotReady rounds in a row
+		// isn't ready, even within replicationRounds of the last good one. A
+		// single short round only fails this round's check, like an unknown
+		// count. What passes found about the peer's oldest connections still
+		// counts: a copy that lost part of a burst keeps the entries it got,
+		// and noteCopies forgets them when the copy is emptied.
+		if m.shortRounds >= shortRoundsForNotReady {
+			m.replicated = false
 		}
 		// A standby with an incomplete copy asks for a full one, for example
 		// after its conntrackd restarted while the peer was down, so its
@@ -614,7 +626,7 @@ func (m *Monitor) Round(ctx context.Context) Report {
 		// takes seconds to arrive, such as conntrackd's own request when it
 		// starts, so a short copy asks again only once it has stayed short
 		// for resyncInterval.
-		incomplete := (m.shortRun && now-m.shortSince >= resyncInterval) || oldestLost
+		incomplete := (m.shortRounds > 0 && now-m.shortSince >= resyncInterval) || oldestLost
 		if !serving && incomplete && (!m.resynced || now-m.lastResync >= resyncInterval) {
 			slog.Warn("copied connections are incomplete, requesting a full copy from the peer",
 				slog.Int("peer_oldest", len(peer.Oldest)), slog.Int("peer_oldest_copied", oldestCopied),
