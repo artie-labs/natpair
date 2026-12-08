@@ -215,7 +215,7 @@ func runNAT(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Shaping != nil && cfg.Shaping.RateMbps == 0 {
+	if cfg.Shaping == nil || cfg.Shaping.RateMbps == 0 {
 		cfg.Instance.Bandwidth = readBandwidth(ctx, awsConfig, cfg.Instance.Type)
 	}
 	cfg.LogUploadRate()

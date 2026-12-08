@@ -317,22 +317,15 @@ an empty table to 13.8 Gbps with 498,073 connections.
 Without shaping, a worker that uploads as fast as it can, such as a backfill,
 fills the owner's network limits. AWS then drops or holds back packets
 whichever worker sent them, so every other worker's connections slow down,
-and small requests time out. With `shaping`, the owner caps uploads just
-below those limits and shares the cap fairly between workers: each worker
-address gets an equal share, however many connections it opens, and takes
-what the others leave unused. A lone worker still uploads at the full rate.
+and small requests time out. By default, the owner caps uploads just below
+those limits and shares the cap fairly between workers: each worker address
+gets an equal share, however many connections it opens, and takes what the
+others leave unused. A lone worker still uploads at the full rate.
 
-```hcl
-module "natpair" {
-  # ...
-  shaping = {}
-}
-```
-
-`{}` computes the rate when natpair starts, from the instance type the EC2 API
-describes: 95% of the internet gateway cap or 90% of the baseline bandwidth,
-whichever is lower. AWS caps traffic to an internet gateway at 5 Gbps under 32
-vCPUs and at half the bandwidth over 32
+With `shaping` unset (the default), natpair computes the rate when it starts
+from the instance type the EC2 API describes: 95% of the internet gateway cap
+or 90% of the baseline bandwidth, whichever is lower. AWS caps traffic to an
+internet gateway at 5 Gbps under 32 vCPUs and at half the bandwidth over 32
 ([AWS docs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html)).
 natpair uses half at exactly 32, which the docs don't cover.
 
@@ -399,7 +392,7 @@ If you ship the NATs' logs, these alerts cover the rest:
 | `handing over because at least half of this NAT's health rounds in the last 10 minutes were congested or failed` is logged | The owner lost packets for most of 10 minutes and handed over. Connections the new owner hadn't copied may have reset. See [troubleshooting](troubleshooting.md#handing-over-because-at-least-half-of-this-nats-health-rounds-in-the-last-10-minutes-were-congested-or-failed). |
 | `the health probe failed because this NAT's connection table is full` is logged | The owner's uploads fail because of the full table, not its path, so it stays the owner instead of stepping down. Workers' new connections fail the same way. See [troubleshooting](troubleshooting.md#the-health-probe-failed-because-this-nats-connection-table-is-full). |
 | `worker connections to one destination use most of the shared address's ports` is logged, or the owner's `shared_ports_used` passes 0.7 | New connections to that destination will soon fail. See [troubleshooting](troubleshooting.md#worker-connections-to-one-destination-use-most-of-the-shared-addresss-ports). |
-| `uploads aren't shaped` or `failed to shape uploads` is logged | `shaping` is set, but the NAT couldn't read its instance type or apply the shaper, so it forwards without a cap. The `err` field says why. |
+| `uploads aren't shaped` or `failed to shape uploads` is logged | The NAT couldn't read its instance type or apply the shaper, so it forwards without a cap. The `err` field says why. |
 | `failed to count the shared address's ports in use` repeats for 10 minutes | `shared_ports_used` keeps the latest count that succeeded, so the alert above can't see the ports in use now. |
 
 Set `datadog_api_key_secret_arn` to have each NAT install the Datadog agent.

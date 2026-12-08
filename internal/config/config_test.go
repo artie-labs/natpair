@@ -78,9 +78,9 @@ func TestLoadNATShaping(t *testing.T) {
 
 func TestUploadRate(t *testing.T) {
 	// rate returns the computed rate for an instance type's baseline
-	// bandwidth in Mbit/s and vCPUs.
+	// bandwidth in Mbit/s and vCPUs, with shaping omitted (the default).
 	rate := func(baselineMbps, vcpus int) int {
-		return NAT{Shaping: &Shaping{}, Instance: instance.Facts{Bandwidth: instance.Bandwidth{BaselineMbps: baselineMbps, VCPUs: vcpus}}}.UploadRate()
+		return NAT{Instance: instance.Facts{Bandwidth: instance.Bandwidth{BaselineMbps: baselineMbps, VCPUs: vcpus}}}.UploadRate()
 	}
 	{
 		// c7gn.medium: 90% of its 3.125 Gbit/s baseline, under the gateway cap
@@ -103,13 +103,14 @@ func TestUploadRate(t *testing.T) {
 		assert.Equal(t, 4750, rate(5278, 2))
 	}
 	{
-		// shaping.rate_mbps wins over the instance type
-		assert.Equal(t, 4000, NAT{Shaping: &Shaping{RateMbps: 4000}, Instance: instance.Facts{Bandwidth: instance.Bandwidth{BaselineMbps: 3125, VCPUs: 1}}}.UploadRate())
+		// Empty shaping and shaping.rate_mbps still work
+		bw := instance.Facts{Bandwidth: instance.Bandwidth{BaselineMbps: 3125, VCPUs: 1}}
+		assert.Equal(t, 2812, NAT{Shaping: &Shaping{}, Instance: bw}.UploadRate())
+		assert.Equal(t, 4000, NAT{Shaping: &Shaping{RateMbps: 4000}, Instance: bw}.UploadRate())
 	}
 	{
-		// Without shaping, or without the instance type's bandwidth, uploads
-		// aren't shaped
-		assert.Equal(t, 0, NAT{Instance: instance.Facts{Bandwidth: instance.Bandwidth{BaselineMbps: 3125, VCPUs: 1}}}.UploadRate())
+		// Without the instance type's bandwidth, uploads aren't shaped
+		assert.Equal(t, 0, NAT{}.UploadRate())
 		assert.Equal(t, 0, NAT{Shaping: &Shaping{}}.UploadRate())
 	}
 }

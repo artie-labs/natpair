@@ -134,8 +134,8 @@ type NAT struct {
 	// memory (see ConnectionLimit). Bootstrap applies it at every boot.
 	MaxConnections int `json:"max_connections,omitempty"`
 
-	// Shaping, when set, caps uploads through the shared ENI and shares them
-	// fairly between workers. Nil, the default, leaves uploads unshaped.
+	// Shaping configures upload shaping on the shared ENI. Nil, the default,
+	// computes the cap from the instance type.
 	Shaping *Shaping `json:"shaping,omitempty"`
 
 	// ReleaseURL is where the updater downloads releases from: an https:// or
@@ -250,11 +250,11 @@ func (c NAT) connectionLimit() (int, string) {
 }
 
 // UploadRate returns the rate in Mbit/s the owner caps uploads at, or 0 to
-// leave them unshaped: 0 without Shaping, Shaping.RateMbps if set, and
-// otherwise 95% of the instance's internet gateway cap or 90% of its baseline
-// bandwidth, whichever is lower. That is 2,812 for a c7gn.medium and 4,750
-// for a c7gn.large or c7gn.xlarge. Without Instance.Bandwidth it returns 0,
-// since a cap computed from a wrong guess could slow every worker.
+// leave them unshaped: Shaping.RateMbps if set, and otherwise 95% of the
+// instance's internet gateway cap or 90% of its baseline bandwidth, whichever
+// is lower. That is 2,812 for a c7gn.medium and 4,750 for a c7gn.large or
+// c7gn.xlarge. Without Instance.Bandwidth it returns 0, since a cap computed
+// from a wrong guess could slow every worker.
 func (c NAT) UploadRate() int {
 	rate, _ := c.uploadRate()
 	return rate
@@ -267,7 +267,7 @@ func (c NAT) LogUploadRate() {
 	if c.Instance.Bandwidth.BaselineMbps > 0 {
 		attrs = append(attrs, slog.String("instance_type", c.Instance.Type), slog.Int("baseline_mbps", c.Instance.Bandwidth.BaselineMbps), slog.Int("vcpus", c.Instance.Bandwidth.VCPUs))
 	}
-	if rate == 0 && c.Shaping != nil {
+	if rate == 0 {
 		slog.Warn("uploads aren't shaped", attrs...)
 		return
 	}
@@ -277,9 +277,7 @@ func (c NAT) LogUploadRate() {
 func (c NAT) uploadRate() (int, string) {
 	bandwidth := c.Instance.Bandwidth
 	switch {
-	case c.Shaping == nil:
-		return 0, "shaping isn't set"
-	case c.Shaping.RateMbps != 0:
+	case c.Shaping != nil && c.Shaping.RateMbps != 0:
 		return c.Shaping.RateMbps, "set by shaping.rate_mbps"
 	case bandwidth.BaselineMbps <= 0:
 		return 0, "the instance type's bandwidth couldn't be read"

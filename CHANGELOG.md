@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+### Changed
+
+- Upload shaping is now on by default at the computed rate (2,812 Mbit/s on a
+  c7gn.medium and 4,750 on a c7gn.large), even when `shaping` is omitted from
+  `/etc/natpair/config.json`. Existing pairs on v0.2.0 pick up shaping through
+  a normal self-update once the module's IAM policy grants
+  `ec2:DescribeInstanceTypes`, without replacing NATs, and can still roll back
+  to v0.2.0 by reverting the release pin. Existing `shaping = {}` and
+  `shaping = { rate_mbps = N }` configs keep working. See
+  [Shape uploads](docs/operations.md#shape-uploads).
+- The complete example's defaults are now `c7gn.large` and `524,288`
+  connections (down from `c7gn.xlarge` and `1,048,576`).
+
+## [0.3.1] - 2026-12-03
+
 Pairs that set `shaping` need this release or later. The module's plan fails
 for an older `release`.
 
@@ -197,6 +214,8 @@ pin the release.
   traffic from every CIDR of the VPC unless you set `worker_cidrs`.
 - Optional Datadog agent that ships natpair's logs and host metrics.
 
+[0.4.0]: https://github.com/artie-labs/natpair/releases/tag/v0.4.0
+[0.3.1]: https://github.com/artie-labs/natpair/releases/tag/v0.3.1
 [0.2.0]: https://github.com/artie-labs/natpair/releases/tag/v0.2.0
 [0.1.1]: https://github.com/artie-labs/natpair/releases/tag/v0.1.1
 [0.1.0]: https://github.com/artie-labs/natpair/releases/tag/v0.1.0
