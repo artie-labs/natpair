@@ -374,9 +374,8 @@ func TestActivateSharedShapesUploads(t *testing.T) {
 		return slices.DeleteFunc(slices.Clone(log.commands), func(c string) bool { return !strings.HasPrefix(c, "tc ") })
 	}
 	{
-		// The shaper goes on after the address and route, at the computed rate
+		// The shaper goes on by default after the address and route, at the computed rate
 		cfg := testConfig(t)
-		cfg.Shaping = &config.Shaping{}
 		cfg.Instance.Bandwidth = instance.Bandwidth{BaselineMbps: 6250, VCPUs: 2}
 		log := &commandLog{}
 		require.NoError(t, network.New(cfg, &mocks.FakeNetworkFence{}, log.runner()).ActivateShared(t.Context(), sharedMAC))
@@ -392,12 +391,13 @@ func TestActivateSharedShapesUploads(t *testing.T) {
 		assert.Equal(t, "tc qdisc replace dev ens6 root handle 1: tbf rate 47500mbit burst 8906250 latency 50ms", tcCommands(log)[0])
 	}
 	{
-		// Without shaping, or without the instance type's bandwidth, the
+		// With shaping disabled, or without the instance type's bandwidth, the
 		// shared ENI keeps the kernel's default queues
 		cfg := testConfig(t)
 		log := &commandLog{}
 		require.NoError(t, network.New(cfg, &mocks.FakeNetworkFence{}, log.runner()).ActivateShared(t.Context(), sharedMAC))
-		cfg.Shaping = &config.Shaping{}
+		cfg.Shaping = &config.Shaping{Enabled: new(false)}
+		cfg.Instance.Bandwidth = instance.Bandwidth{BaselineMbps: 6250, VCPUs: 2}
 		require.NoError(t, network.New(cfg, &mocks.FakeNetworkFence{}, log.runner()).ActivateShared(t.Context(), sharedMAC))
 		assert.Empty(t, tcCommands(log))
 	}

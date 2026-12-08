@@ -123,7 +123,11 @@ AWS's $0.01/GB cross-zone charge each way, just like NAT Gateway.
 
 Size by **baseline bandwidth** because one NAT carries the entire load at a
 time, and AWS caps internet egress at 5 Gbps on instances with fewer than 32
-vCPUs. A 1-vCPU instance (`c7g.medium` or `c7gn.medium`) handles normal traffic,
+vCPUs. By default, natpair shapes uploads to 90% of baseline bandwidth or 95%
+of the 5 Gbps internet gateway cap (468 Mbit/s on `c7g.medium`, 2,812 on
+`c7gn.medium`, 4,750 on `c7gn.large`) so one worker can't starve the rest,
+giving up burst bandwidth unless you set `shaping = { enabled = false }`. A
+1-vCPU instance (`c7g.medium` or `c7gn.medium`) handles normal traffic,
 but small-packet floods above ~500k to 600k packets/s can starve its lease
 renewals. Pick a 2-vCPU `c7gn.large` if the pair must ride out floods (tested
 at 800k to 1.2M 64-byte UDP packets/s without handing over).

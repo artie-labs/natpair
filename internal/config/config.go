@@ -134,8 +134,8 @@ type NAT struct {
 	// memory (see ConnectionLimit). Bootstrap applies it at every boot.
 	MaxConnections int `json:"max_connections,omitempty"`
 
-	// Shaping, when set, caps uploads through the shared ENI and shares them
-	// fairly between workers. Nil, the default, leaves uploads unshaped.
+	// Shaping configures upload shaping on the shared ENI. Nil, the default,
+	// computes the cap from the instance type.
 	Shaping *Shaping `json:"shaping,omitempty"`
 
 	// ReleaseURL is where the updater downloads releases from: an https:// or
@@ -154,6 +154,9 @@ type NAT struct {
 // back packets at those limits, whichever worker sent them, so one worker's
 // backfill can slow every other worker's connections.
 type Shaping struct {
+	// Enabled turns upload shaping on or off. Nil defaults to true.
+	Enabled *bool `json:"enabled,omitempty"`
+
 	// RateMbps is the cap in Mbit/s. Zero computes it from the instance type
 	// (see UploadRate).
 	RateMbps int `json:"rate_mbps,omitempty"`
@@ -198,8 +201,13 @@ func (c NAT) Validate() error {
 	if c.MaxConnections != 0 && !slices.Contains(maxConnectionsAllowed, c.MaxConnections) {
 		return fmt.Errorf("max_connections must be one of %v", maxConnectionsAllowed)
 	}
-	if c.Shaping != nil && c.Shaping.RateMbps < 0 {
-		return fmt.Errorf("shaping.rate_mbps must be 0, to compute it from the instance type, or more")
+	if c.Shaping != nil {
+		if c.Shaping.RateMbps < 0 {
+			return fmt.Errorf("shaping.rate_mbps must be 0, to compute it from the instance type, or more")
+		}
+		if !c.ShapingEnabled() && c.Shaping.RateMbps != 0 {
+			return fmt.Errorf("shaping.rate_mbps can't be set when shaping is disabled")
+		}
 	}
 	if !c.SharedAddress.Addr().Is4() || c.SharedAddress.Bits() < 16 || c.SharedAddress.Bits() > 28 {
 		return fmt.Errorf("shared_address must be an IPv4 address with its subnet prefix length, such as 10.0.1.100/24")
@@ -249,12 +257,24 @@ func (c NAT) connectionLimit() (int, string) {
 	return limit, "the largest whose peak memory fits in half of the instance's"
 }
 
+// ShapingEnabled reports whether upload shaping is on. Omitting shaping or
+// shaping.enabled leaves shaping on.
+func (c NAT) ShapingEnabled() bool {
+	return c.Shaping == nil || c.Shaping.Enabled == nil || *c.Shaping.Enabled
+}
+
+// ComputesUploadRate reports whether the daemon needs the instance type's
+// bandwidth from EC2 to compute the upload cap.
+func (c NAT) ComputesUploadRate() bool {
+	return c.ShapingEnabled() && (c.Shaping == nil || c.Shaping.RateMbps == 0)
+}
+
 // UploadRate returns the rate in Mbit/s the owner caps uploads at, or 0 to
-// leave them unshaped: 0 without Shaping, Shaping.RateMbps if set, and
-// otherwise 95% of the instance's internet gateway cap or 90% of its baseline
-// bandwidth, whichever is lower. That is 2,812 for a c7gn.medium and 4,750
-// for a c7gn.large or c7gn.xlarge. Without Instance.Bandwidth it returns 0,
-// since a cap computed from a wrong guess could slow every worker.
+// leave them unshaped: 0 when shaping is disabled, Shaping.RateMbps if set,
+// and otherwise 95% of the instance's internet gateway cap or 90% of its
+// baseline bandwidth, whichever is lower. That is 2,812 for a c7gn.medium and
+// 4,750 for a c7gn.large or c7gn.xlarge. Without Instance.Bandwidth it returns
+// 0, since a cap computed from a wrong guess could slow every worker.
 func (c NAT) UploadRate() int {
 	rate, _ := c.uploadRate()
 	return rate
@@ -267,7 +287,7 @@ func (c NAT) LogUploadRate() {
 	if c.Instance.Bandwidth.BaselineMbps > 0 {
 		attrs = append(attrs, slog.String("instance_type", c.Instance.Type), slog.Int("baseline_mbps", c.Instance.Bandwidth.BaselineMbps), slog.Int("vcpus", c.Instance.Bandwidth.VCPUs))
 	}
-	if rate == 0 && c.Shaping != nil {
+	if rate == 0 && c.ShapingEnabled() {
 		slog.Warn("uploads aren't shaped", attrs...)
 		return
 	}
@@ -277,9 +297,9 @@ func (c NAT) LogUploadRate() {
 func (c NAT) uploadRate() (int, string) {
 	bandwidth := c.Instance.Bandwidth
 	switch {
-	case c.Shaping == nil:
-		return 0, "shaping isn't set"
-	case c.Shaping.RateMbps != 0:
+	case !c.ShapingEnabled():
+		return 0, "shaping is disabled"
+	case c.Shaping != nil && c.Shaping.RateMbps != 0:
 		return c.Shaping.RateMbps, "set by shaping.rate_mbps"
 	case bandwidth.BaselineMbps <= 0:
 		return 0, "the instance type's bandwidth couldn't be read"

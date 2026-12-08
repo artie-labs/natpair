@@ -333,6 +333,13 @@ resource "aws_instance" "nat" {
       condition     = var.shaping == null || !contains(["v0.1.0", "v0.1.1", "v0.2.0"], var.release)
       error_message = "shaping needs a natpair release after v0.2.0, and ${var.release} doesn't have it. Set release to a later version, or remove shaping."
     }
+
+    # Releases up to v0.3.1 reject shaping.enabled in the config file, so a NAT
+    # would fail at first boot, or after the updater rolls the pair back.
+    precondition {
+      condition     = (var.shaping == null ? true : var.shaping.enabled == null) || !contains(["v0.1.0", "v0.1.1", "v0.2.0", "v0.3.0", "v0.3.1"], var.release)
+      error_message = "shaping.enabled needs a natpair release after v0.3.1, and ${var.release} doesn't have it. Set release to a later version, or remove shaping.enabled."
+    }
   }
 }
 

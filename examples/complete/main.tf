@@ -38,15 +38,15 @@ variable "shared_eip_allocation_id" {
 }
 
 variable "instance_type" {
-  description = "Arm64 instance type for both NATs. Either NAT must carry the pair's full load. 1,048,576 connections need 8 GiB."
+  description = "Arm64 instance type for both NATs. Either NAT must carry the pair's full load. 524,288 connections need 4 GiB."
   type        = string
-  default     = "c7gn.xlarge"
+  default     = "c7gn.large"
 }
 
 variable "max_connections" {
   description = "Most connections each NAT tracks, a power of two from 65,536 to 4,194,304."
   type        = number
-  default     = 1048576
+  default     = 524288
 }
 
 variable "datadog_api_key_secret_arn" {
