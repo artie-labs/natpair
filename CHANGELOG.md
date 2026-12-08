@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A ready standby no longer stops being ready for one health round when the
+  owner's connection count jumps before the copies of a burst of new
+  connections arrive. It now stops being ready only when two rounds in a row
+  find its copy short of 95% of the owner's connections. On a busy pair this
+  happened about every 6 minutes, and each time it restarted the 2 minutes
+  the updater waits for the standby to stay ready. An emptied copy, such as
+  after conntrackd restarts, still stops the standby being ready at once.
+
 ## [0.4.0] - 2026-12-07
 
 ### Changed

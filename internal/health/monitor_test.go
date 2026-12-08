@@ -932,12 +932,49 @@ func TestRoundCopiedShare(t *testing.T) {
 		assert.False(t, f.rounds(t, 2).Ready)
 	}
 	{
-		// A ready standby whose copy falls short, as when its conntrackd
-		// restarts empty, stops being ready in that round, not
-		// replicationRounds later.
+		// One short round, as when the owner counted a burst of new
+		// connections before their copies arrived, doesn't stop a ready
+		// standby being ready
 		f := standby(t, 96000)
 		require.True(t, f.rounds(t, 2).Ready)
-		f.copied = 40
+		f.copied = 58000
+		assert.True(t, f.rounds(t, 1).Ready)
+		f.copied = 96000
+		assert.True(t, f.rounds(t, 1).Ready)
+		// Nor does another single short round later, since the good round
+		// in between ended the first one
+		f.copied = 58000
+		assert.True(t, f.rounds(t, 1).Ready)
+	}
+	{
+		// A copy that stays short, as when a full copy lost part of its
+		// burst, stops being ready in its second short round, not
+		// replicationRounds later
+		f := standby(t, 96000)
+		require.True(t, f.rounds(t, 2).Ready)
+		f.copied = 58000
+		assert.True(t, f.rounds(t, 1).Ready)
+		assert.False(t, f.rounds(t, 1).Ready)
+	}
+	{
+		// Rounds whose counts can't be read neither end nor extend a run of
+		// short rounds
+		f := standby(t, 96000)
+		require.True(t, f.rounds(t, 2).Ready)
+		f.copied = 58000
+		assert.True(t, f.rounds(t, 1).Ready)
+		f.statsErr = errors.New("timed out")
+		f.rounds(t, 1)
+		f.statsErr = nil
+		assert.False(t, f.rounds(t, 1).Ready)
+	}
+	{
+		// A standby whose conntrackd restarted empty stops being ready in the
+		// first short round, because the restart started its count of copies
+		// added over
+		f := standby(t, 96000)
+		require.True(t, f.rounds(t, 2).Ready)
+		f.copied, f.added = 40, 0
 		assert.False(t, f.rounds(t, 1).Ready)
 	}
 	{

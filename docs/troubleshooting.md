@@ -45,10 +45,12 @@ with copied connections until it's fixed. The other fields say why:
   owner's oldest connections (`peer_oldest_copied` is less than
   `peer_oldest`), or it holds less than 95% as many connections as the owner
   tracks and lacks more than 100: compare `copied_connections` with
-  `peer_tracked_connections`. Check conntrackd on both NATs with
-  `sudo systemctl status conntrackd`, and look for the conntrackd messages
-  below. A standby that just started needs two rounds, about 10 s, to catch
-  up, and longer to take in a large table.
+  `peer_tracked_connections`. One short round doesn't stop a ready standby
+  being ready, because it's usually a burst of new connections whose copies
+  hadn't arrived yet. Two short rounds in a row do. Check conntrackd on both
+  NATs with `sudo systemctl status conntrackd`, and look for the conntrackd
+  messages below. A standby that just started needs two rounds, about 10 s,
+  to catch up, and longer to take in a large table.
 - **`"peer_ready":false` and `"peer_tracked_connections":0` while the owner
   is running.** The standby can't read the owner's reports. Look for
   `failed to read the peer's report`.
