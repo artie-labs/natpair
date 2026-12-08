@@ -70,8 +70,9 @@ variable "max_connections" {
 }
 
 variable "shaping" {
-  description = "Caps uploads, the traffic workers send out through the pair, below the owner's network limits, and shares the cap fairly between workers by their address. Without it, AWS drops or holds back packets at the instance's limits whichever worker sent them, so one worker's backfill slows every other worker. Null, the default, computes the cap from each NAT's instance type when natpair starts: 95% of the internet gateway cap or 90% of the baseline bandwidth, whichever is lower, so 2,812 Mbit/s on a c7gn.medium and 4,750 on a c7gn.large or c7gn.xlarge. { rate_mbps = N } sets the rate instead. Downloads to workers aren't shaped. NATs read a set value at first boot, so changing it needs new NATs."
+  description = "Caps uploads, the traffic workers send out through the pair, below the owner's network limits, and shares the cap fairly between workers by their address. Without it, AWS drops or holds back packets at the instance's limits whichever worker sent them, so one worker's backfill slows every other worker. Null, the default, computes the cap from each NAT's instance type on v0.4.0 and later (on v0.3.x, null leaves uploads unshaped): 95% of the internet gateway cap or 90% of the baseline bandwidth, whichever is lower, so 2,812 Mbit/s on a c7gn.medium and 4,750 on a c7gn.large or c7gn.xlarge. { rate_mbps = N } sets the rate, and { enabled = false } turns shaping off (needs v0.4.0 or later). Downloads to workers aren't shaped. NATs read a set value at first boot, so changing it needs new NATs."
   type = object({
+    enabled   = optional(bool)
     rate_mbps = optional(number)
   })
   default = null
@@ -79,6 +80,11 @@ variable "shaping" {
   validation {
     condition     = var.shaping == null ? true : var.shaping.rate_mbps == null ? true : var.shaping.rate_mbps >= 1 && floor(var.shaping.rate_mbps) == var.shaping.rate_mbps
     error_message = "shaping.rate_mbps must be a whole number of Mbit/s, 1 or more. Leave it out to compute it from the instance type."
+  }
+
+  validation {
+    condition     = var.shaping == null ? true : coalesce(var.shaping.enabled, true) || var.shaping.rate_mbps == null
+    error_message = "shaping.rate_mbps can't be set when shaping.enabled is false."
   }
 }
 

@@ -338,8 +338,15 @@ natpair uses half at exactly 32, which the docs don't cover.
 Each NAT logs `upload rate` with the rate and the reason when it starts, and
 `shaping uploads` when it takes over. If it can't read its instance type, it
 logs `uploads aren't shaped` and forwards without a cap, because a cap from a
-guess could slow every worker. `shaping = { rate_mbps = N }` sets the rate
-instead.
+guess could slow every worker. To override the computed rate or turn shaping
+off, set `shaping` and [replace the NATs](#replace-a-nat):
+
+```hcl
+module "natpair" {
+  # ...
+  shaping = { rate_mbps = 4000 } # or { enabled = false } to turn shaping off
+}
+```
 
 What shaping doesn't cover:
 

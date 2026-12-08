@@ -108,3 +108,40 @@ run "shaping_rate_of_zero_fails" {
 
   expect_failures = [var.shaping]
 }
+
+run "disable_shaping" {
+  command   = apply
+  state_key = "disable_shaping"
+
+  variables {
+    release = "v0.4.0"
+    shaping = { enabled = false }
+  }
+
+  assert {
+    condition     = strcontains(aws_instance.nat["a"].user_data, "\"shaping\":{\"enabled\":false}")
+    error_message = "the config file should hold shaping.enabled = false"
+  }
+}
+
+run "disable_shaping_with_v0_3_1_fails" {
+  command = plan
+
+  variables {
+    release = "v0.3.1"
+    shaping = { enabled = false }
+  }
+
+  expect_failures = [aws_instance.nat]
+}
+
+run "disable_shaping_with_rate_fails" {
+  command = plan
+
+  variables {
+    release = "v0.4.0"
+    shaping = { enabled = false, rate_mbps = 4000 }
+  }
+
+  expect_failures = [var.shaping]
+}
