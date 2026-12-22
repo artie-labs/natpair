@@ -209,6 +209,15 @@ newer kernels. If something else writes 0, the daemon writes 1 again within
 
 ## Network details
 
+- Each ENI's receive ring holds 2,048 packets per queue, the most ENA takes,
+  instead of the default 1,024. When large downloads fill a small NAT, its
+  receive thread can wait 2 to 3 ms for a CPU, and at 650,000 packets a second
+  1,024 slots fill in 1.6 ms. The NIC counts what it drops then in
+  `rx_over_errors`. A `systemd.link` drop-in,
+  `/etc/systemd/network/99-default.link.d/natpair.conf`, sets the ring when an
+  ENI appears and before it comes up, so the shared ENI also gets it at every
+  takeover. The canary veths have no ring, so systemd-udevd logs `Could not set
+  ring buffer, ignoring` for them at boot.
 - Both NATs and the shared ENI must be in one availability zone, because an
   ENI can't move between zones.
 - The NATs' security group allows all traffic from the VPC's CIDRs, and all
