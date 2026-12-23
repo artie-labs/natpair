@@ -17,11 +17,12 @@ install -m 0755 "$binary" /usr/local/bin/natpair
 chmod 0600 /etc/natpair/config.json
 
 install -d -m 0700 /var/lib/natpair
-install -d -m 0755 /etc/systemd/system/conntrackd.service.d /etc/systemd/networkd.conf.d
+install -d -m 0755 /etc/systemd/system/conntrackd.service.d /etc/systemd/networkd.conf.d /etc/systemd/network/99-default.link.d
 install -m 0644 "$deploy_dir/natpair-bootstrap.service" "$deploy_dir/natpair.service" /etc/systemd/system/
 install -m 0644 "$deploy_dir/conntrackd-override.conf" /etc/systemd/system/conntrackd.service.d/natpair.conf
 install -m 0644 "$deploy_dir/90-natpair.conf" /etc/sysctl.d/
 install -m 0644 "$deploy_dir/networkd-natpair.conf" /etc/systemd/networkd.conf.d/natpair.conf
+install -m 0644 "$deploy_dir/link-natpair.conf" /etc/systemd/network/99-default.link.d/natpair.conf
 systemctl daemon-reload
 systemctl enable natpair-bootstrap.service natpair.service conntrackd.service
 # Open shells with Session Manager, not SSH. The security group must

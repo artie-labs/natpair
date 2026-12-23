@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Every ENI's receive ring now holds 2,048 packets per queue instead of 1,024,
+  so short bursts of large downloads lose fewer packets on the NAT. It uses
+  about 4 MB more memory per queue on each ENI. A NAT picks it up when it
+  installs the release and reboots.
+
 ### Fixed
 
 - A ready standby no longer stops being ready for one health round when the

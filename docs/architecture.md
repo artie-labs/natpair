@@ -209,6 +209,22 @@ newer kernels. If something else writes 0, the daemon writes 1 again within
 
 ## Network details
 
+- Each ENI's receive ring holds 2,048 packets per queue instead of ENA's
+  default 1,024, or the device's maximum if that's lower. When large downloads
+  fill a small NAT, its receive thread can wait 2 to 3 ms for a CPU, and at
+  650,000 packets a second 1,024 slots fill in 1.6 ms. The NIC counts what it
+  drops then in `rx_over_errors`. A `systemd.link` drop-in,
+  `/etc/systemd/network/99-default.link.d/natpair.conf`, sets the ring when an
+  ENI appears, so the shared ENI also gets it at every takeover. That's
+  normally before the ENI comes up. If the daemon brings it up first, resizing
+  it takes about 9 ms. This doesn't raise AWS's own packet limits, which
+  `pps_allowance_exceeded` counts. The canary veths have no ring, so
+  systemd-udevd logs `Could not set ring buffer, ignoring` for them at boot,
+  and sometimes `Could not set Alias=`. Both are harmless. Installing an older
+  release leaves the drop-in in place, so the ring stays at 2,048. To go back
+  to 1,024, delete the file on each NAT and reboot it while it's the standby.
+  Installing a release that includes the file, by hand or through the updater,
+  puts it back.
 - Both NATs and the shared ENI must be in one availability zone, because an
   ENI can't move between zones.
 - The NATs' security group allows all traffic from the VPC's CIDRs, and all
