@@ -216,8 +216,12 @@ newer kernels. If something else writes 0, the daemon writes 1 again within
   `rx_over_errors`. A `systemd.link` drop-in,
   `/etc/systemd/network/99-default.link.d/natpair.conf`, sets the ring when an
   ENI appears and before it comes up, so the shared ENI also gets it at every
-  takeover. The canary veths have no ring, so systemd-udevd logs `Could not set
-  ring buffer, ignoring` for them at boot.
+  takeover. This doesn't raise AWS's own packet limits, which
+  `pps_allowance_exceeded` counts. The canary veths have no ring, so
+  systemd-udevd logs `Could not set ring buffer, ignoring` for them at boot, and
+  sometimes `Could not set Alias=`. Both are harmless. Installing an older
+  release leaves the drop-in in place, so the ring stays at 2,048. To go back to
+  1,024, delete the file on each NAT and reboot it while it's the standby.
 - Both NATs and the shared ENI must be in one availability zone, because an
   ENI can't move between zones.
 - The NATs' security group allows all traffic from the VPC's CIDRs, and all
